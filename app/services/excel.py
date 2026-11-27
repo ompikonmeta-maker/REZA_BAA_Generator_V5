@@ -240,6 +240,15 @@ _MDW_LOOKUP = {
 }
 
 
+def _mdw_measure(font_name: str | None, size) -> float | None:
+    """MDW hasil ukur PIL bila file font ada di mesin ini, selain itu None."""
+    v = _mdw_px(font_name, size)
+    return None if _MDW_SRC.get(((font_name or "Calibri").strip().lower(), round(float(size or 11.0), 1))) != "font" else v
+
+
+_MDW_SRC: dict = {}
+
+
 def _mdw_px(font_name: str | None, size) -> float:
     """Lebar digit maksimum (px @96dpi) untuk font+ukuran tertentu.
     Diukur langsung via PIL (akurat di mesin yang punya fontnya), fallback tabel."""
@@ -255,7 +264,9 @@ def _mdw_px(font_name: str | None, size) -> float:
     try:
         from PIL import ImageFont
         px = int(round(size * 96.0 / 72.0))
-        for cand in (name, name + " Regular", name.replace(" ", ""), name.replace(" ", "") + "-Regular"):
+        nl = name.lower()
+        for cand in (name, name + " Regular", name.replace(" ", ""), name.replace(" ", "") + "-Regular",
+                     nl.replace(" ", "-"), nl.replace(" ", "-") + "-regular", nl.replace(" ", "")):
             for ext in ("", ".ttf", ".ttc", ".otf"):
                 try:
                     fnt = ImageFont.truetype(cand + ext, px)
@@ -267,6 +278,7 @@ def _mdw_px(font_name: str | None, size) -> float:
                 break
     except Exception:
         val = None
+    _MDW_SRC[key] = "font" if val else "table"
     if not val:
         val = _MDW_LOOKUP.get(key[0], 7.0)
     _MDW_CACHE[key] = val
@@ -303,13 +315,17 @@ def _row_px(ws, row_idx: int) -> int:
 
 def _base_mdw(ws) -> float:
     """MDW yang dipakai Excel untuk lebar kolom = font gaya Normal workbook (bukan font sel).
-    Diambil yang LEBIH KECIL dari hasil ukur & tabel -> area foto tidak pernah dikira lebih besar."""
+    File font ada -> hasil ukur persis. Tidak ada -> perkiraan TERKECIL (area tidak pernah dikira
+    lebih besar; Excel lalu memusatkan & menyesuaikan ukuran foto dengan ukuran sel sebenarnya)."""
     name, size = "Calibri", 11.0
     try:
         f = ws.parent._fonts[0]           # font default workbook (gaya Normal)
         name, size = f.name or name, float(f.sz or size)
     except Exception:
         pass
+    m = _mdw_measure(name, size)
+    if m:                                  # file font ada -> ukuran persis (foto pas & tepat di tengah)
+        return max(4.0, float(int(m)))     # Excel/LibreOffice memakai MDW piksel bulat (dibulatkan ke bawah = aman)
     vals = [_mdw_px(name, size)]
     key = name.strip().lower()
     if key in _MDW_LOOKUP:
