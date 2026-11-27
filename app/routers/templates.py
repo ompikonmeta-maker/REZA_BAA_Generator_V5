@@ -150,7 +150,8 @@ def register_template(body: RegisterIn, conn: sqlite3.Connection = Depends(get_d
         "INSERT INTO templates(name,filename,path,sheet_log,sheet_detail,config_json,"
         "active,uploaded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
         (body.name, body.orig_name, db.rel_path(conn, final_path), body.sheet_log, body.sheet_detail,
-         json.dumps(body.config, ensure_ascii=False), 1 if activate else 0,
+         # template baru: mapping mulai kosong ("fresh"), tidak memakai layout bawaan template lama
+         json.dumps({**body.config, "fresh": True}, ensure_ascii=False), 1 if activate else 0,
          user["id"], now),
     )
     if activate:

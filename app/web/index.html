@@ -7169,7 +7169,7 @@ function logRevFromCfg(map){const rev={},cols=map.log.columns||{},src=map.log.so
 window.openMapping=async(id,force)=>{const go=async()=>{
   try{await S.settingsReady;}catch(e){}
   const tpl=await api('/api/templates/'+id);const sh=await api('/api/templates/'+id+'/sheets');S.sheets=sh.sheets;S.mapTplId=id;
-  const cfg=tpl.config||{};const map=deepMerge(structuredClone(cfg.mapped?EMPTY_MAP:DEFAULT_MAP),cfg);M.mapped=!!cfg.mapped;
+  const cfg=tpl.config||{};const map=deepMerge(structuredClone(cfg.mapped||cfg.fresh?EMPTY_MAP:DEFAULT_MAP),cfg);M.mapped=!!cfg.mapped;
   $('#map-tpl-name').textContent=tpl.name;
   const opts=S.sheets.map(s=>({value:s.name,label:s.name}));mapLogSel.setOptions(opts).setValue(tpl.sheet_log);mapDetailSel.setOptions(opts).setValue(tpl.sheet_detail);
   $('#map-headerrow').value=map.log.header_row||2;$('#map-logstart').value=map.log.start_row||3;

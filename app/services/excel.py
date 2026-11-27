@@ -79,10 +79,11 @@ def _merge(base: dict, override: dict) -> dict:
 def resolve_config(template_config: dict | None) -> dict:
     """Config efektif. Template yang sudah di-mapping ("mapped": true) dipakai apa
     adanya — kolom/sel yang tidak dipetakan benar-benar kosong. Template lama
-    (belum pernah di-mapping) memakai DEFAULT_CONFIG."""
+    (belum pernah di-mapping) memakai DEFAULT_CONFIG; template yang didaftarkan sesudah
+    2026-11-27 ("fresh") selalu mulai dari mapping kosong."""
     tc = template_config or {}
     body = {k: v for k, v in tc.items() if k in ("log", "detail")}
-    return _merge(_EMPTY_CONFIG if tc.get("mapped") else DEFAULT_CONFIG, body)
+    return _merge(_EMPTY_CONFIG if tc.get("mapped") or tc.get("fresh") else DEFAULT_CONFIG, body)
 
 
 def photo_size(cfg: dict) -> tuple[int, int]:
