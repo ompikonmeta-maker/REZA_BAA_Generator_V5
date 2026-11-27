@@ -48,12 +48,14 @@ def _recenter_shapes(wb, anchor_cells=None) -> None:
                         continue               # bukan area foto kita -> lewati
                     area = cell.MergeArea
                 aw, ah = float(area.Width), float(area.Height)
-                shp.LockAspectRatio = True     # -1 (msoTrue) juga boleh
                 w, h = float(shp.Width), float(shp.Height)
-                margin = 4.0
+                margin = 12.0                  # total (≈ 6 pt tiap sisi) — kotak foto tidak menyentuh border
                 if w > aw - margin or h > ah - margin:
                     s = min((aw - margin) / w, (ah - margin) / h)
-                    shp.Width = max(1.0, w * s)   # tinggi ikut karena aspect terkunci
+                    # lebar DAN tinggi diatur eksplisit (tidak bergantung pada kunci rasio)
+                    shp.LockAspectRatio = 0
+                    shp.Width = max(1.0, w * s)
+                    shp.Height = max(1.0, h * s)
                     w, h = float(shp.Width), float(shp.Height)
                 shp.Left = float(area.Left) + (aw - w) / 2.0
                 shp.Top = float(area.Top) + (ah - h) / 2.0

@@ -207,6 +207,13 @@ def _copy_print_settings(src, dst) -> None:
             dst.print_area = src.print_area
     except Exception:
         pass
+    # page break manual (baris & kolom) — copy_worksheet() tidak menyalinnya; tanpa ini Excel memotong
+    # halaman sendiri dan foto bisa terbelah di batas halaman
+    for attr in ("row_breaks", "col_breaks"):
+        try:
+            setattr(dst, attr, copy.deepcopy(getattr(src, attr)))
+        except Exception:
+            pass
     for attr in ("page_setup", "page_margins", "print_options",
                  "sheet_properties", "print_title_rows", "print_title_cols"):
         try:
@@ -266,25 +273,59 @@ def _mdw_px(font_name: str | None, size) -> float:
 
 
 def _col_px(ws, col_idx: int, mdw: float = 7.0) -> int:
-    """Lebar kolom (1-based) dalam piksel, memperhitungkan MDW font aktif."""
+    """Lebar kolom (1-based) dalam piksel — rumus Excel: trunc(((256*w + trunc(128/mdw))/256) * mdw)."""
     from openpyxl.utils import get_column_letter
     dim = ws.column_dimensions.get(get_column_letter(col_idx))
+    if dim is not None and dim.hidden:
+        return 0
     w = dim.width if (dim is not None and dim.width) else None
     if not w:
         w = ws.sheet_format.defaultColWidth
         if not w:
             w = (ws.sheet_format.baseColWidth or 8) + 0.43   # perkiraan default Excel
-    return int(round(w * mdw)) + 5        # rumus lebar Excel (MDW sesuai font)
+    return int(((256 * w + int(128 / mdw)) / 256) * mdw)
+
+
+def _row_pt(ws, row_idx: int) -> float:
+    """Tinggi baris (1-based) dalam point, tanpa pembulatan."""
+    dim = ws.row_dimensions.get(row_idx)
+    if dim is not None and dim.hidden:
+        return 0.0
+    h = dim.height if (dim is not None and dim.height) else None
+    return float(h or ws.sheet_format.defaultRowHeight or _DEF_ROW_PT)
 
 
 def _row_px(ws, row_idx: int) -> int:
-    """Tinggi baris (1-based) dalam piksel."""
-    from openpyxl.utils.units import points_to_pixels
-    dim = ws.row_dimensions.get(row_idx)
-    h = dim.height if (dim is not None and dim.height) else None
-    if not h:
-        h = (ws.sheet_format.defaultRowHeight or _DEF_ROW_PT)
-    return int(round(points_to_pixels(h)))
+    """Tinggi baris (1-based) dalam piksel @96dpi (dibulatkan ke bawah, bukan ke atas)."""
+    return int(_row_pt(ws, row_idx) * 96.0 / 72.0)
+
+
+def _base_mdw(ws) -> float:
+    """MDW yang dipakai Excel untuk lebar kolom = font gaya Normal workbook (bukan font sel).
+    Diambil yang LEBIH KECIL dari hasil ukur & tabel -> area foto tidak pernah dikira lebih besar."""
+    name, size = "Calibri", 11.0
+    try:
+        f = ws.parent._fonts[0]           # font default workbook (gaya Normal)
+        name, size = f.name or name, float(f.sz or size)
+    except Exception:
+        pass
+    vals = [_mdw_px(name, size)]
+    key = name.strip().lower()
+    if key in _MDW_LOOKUP:
+        vals.append(_MDW_LOOKUP[key] * (size / 11.0))
+    return max(4.0, min(vals))
+
+
+# Jarak aman foto ke garis border area merge (px @96dpi, per sisi ≈ 6 pt)
+PHOTO_PAD_PX = 8
+
+
+def area_px(ws, rng) -> tuple[int, int]:
+    """(lebar, tinggi) area foto dalam piksel @96dpi, perkiraan konservatif."""
+    mdw = _base_mdw(ws)
+    w = sum(_col_px(ws, c, mdw) for c in range(rng.min_col, rng.max_col + 1))
+    h = int(sum(_row_pt(ws, r) for r in range(rng.min_row, rng.max_row + 1)) * 96.0 / 72.0)
+    return w, h
 
 
 def photo_area(ws, anchor: str):
@@ -320,15 +361,10 @@ def _place_photo(ws, xi, anchor: str) -> None:
         ws.add_image(xi, anchor.split(":")[0])
         return
 
-    try:
-        f = ws.cell(row=rng.min_row, column=rng.min_col).font
-        mdw = _mdw_px(f.name, f.sz)
-    except Exception:
-        mdw = 7.0
-    area_w = sum(_col_px(ws, c, mdw) for c in range(rng.min_col, rng.max_col + 1))
-    area_h = sum(_row_px(ws, r) for r in range(rng.min_row, rng.max_row + 1))
+    area_w, area_h = area_px(ws, rng)
     img_w, img_h = int(xi.width), int(xi.height)
-    avail_w, avail_h = max(1, area_w - 8), max(1, area_h - 8)
+    # kotak foto (termasuk latar putihnya) wajib di dalam border merge, dengan jarak aman tiap sisi
+    avail_w, avail_h = max(1, area_w - 2 * PHOTO_PAD_PX), max(1, area_h - 2 * PHOTO_PAD_PX)
     if img_w > avail_w or img_h > avail_h:
         scale = min(avail_w / img_w, avail_h / img_h)
         img_w = max(1, int(img_w * scale))
