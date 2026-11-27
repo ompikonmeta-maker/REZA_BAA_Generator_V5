@@ -49,9 +49,10 @@ def _recenter_shapes(wb, anchor_cells=None) -> None:
                     area = cell.MergeArea
                 aw, ah = float(area.Width), float(area.Height)
                 w, h = float(shp.Width), float(shp.Height)
-                margin = 12.0                  # total (≈ 6 pt tiap sisi) — kotak foto tidak menyentuh border
-                if w > aw - margin or h > ah - margin:
-                    s = min((aw - margin) / w, (ah - margin) / h)
+                margin = 9.0                   # total (≈ 4,5 pt tiap sisi) — foto tidak menyentuh border
+                # Fit: besarkan/kecilkan sampai pas di area (ukuran sel diukur Excel sendiri), proporsi tetap
+                s = min((aw - margin) / w, (ah - margin) / h)
+                if abs(s - 1.0) > 0.005:
                     # lebar DAN tinggi diatur eksplisit (tidak bergantung pada kunci rasio)
                     shp.LockAspectRatio = 0
                     shp.Width = max(1.0, w * s)

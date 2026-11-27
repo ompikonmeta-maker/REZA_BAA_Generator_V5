@@ -317,8 +317,31 @@ def _base_mdw(ws) -> float:
     return max(4.0, min(vals))
 
 
-# Jarak aman foto ke garis border area merge (px @96dpi, per sisi ≈ 6 pt)
-PHOTO_PAD_PX = 8
+# Jarak aman foto ke garis border area merge (px @96dpi, per sisi ≈ 4,5 pt)
+PHOTO_PAD_PX = 6
+
+
+def photo_dims(path: str) -> tuple[int, int] | None:
+    """Ukuran foto sesudah orientasi EXIF (foto HP tegak dihitung tegak)."""
+    try:
+        from PIL import Image as PILImage, ImageOps
+        with PILImage.open(path) as im:
+            w, h = im.size
+            o = (im.getexif() or {}).get(0x0112, 1)
+        return (h, w) if o in (5, 6, 7, 8) else (w, h)
+    except Exception:
+        return None
+
+
+def fit_box(ws, rng, path: str) -> tuple[int, int] | None:
+    """Fit: kotak terbesar berproporsi foto yang muat di area (dikurangi jarak aman)."""
+    d = photo_dims(path)
+    if not d or not d[0] or not d[1]:
+        return None
+    aw, ah = area_px(ws, rng)
+    avail_w, avail_h = max(1, aw - 2 * PHOTO_PAD_PX), max(1, ah - 2 * PHOTO_PAD_PX)
+    s = min(avail_w / d[0], avail_h / d[1])
+    return max(1, int(d[0] * s)), max(1, int(d[1] * s))
 
 
 def area_px(ws, rng) -> tuple[int, int]:
@@ -520,13 +543,19 @@ def build_workbook(template_path: str, template_config: dict, locations: list[di
                 continue
             path = plist[0]["path"]
             try:
+                # area merge/range -> Fit: foto utuh (geotag di tepi tetap terlihat), proporsi asli,
+                # dibesarkan/dikecilkan sampai pas di dalam border. Sel tunggal -> ukuran Photo size.
+                bw, bh = pw, ph
+                rng = photo_area(ws, anchor)
+                if rng is not None:
+                    bw, bh = fit_box(ws, rng, path) or (pw, ph)
                 try:
-                    src = _letterbox(path, pw, ph)   # ukuran seragam 4:3, tanpa crop
+                    src = _letterbox(path, bw, bh)   # kanvas berproporsi foto -> tanpa pita putih
                     xi = XLImage(src)
                     _img_keep.append(src)            # jaga buffer sampai wb.save()
                 except Exception:
                     xi = XLImage(path)               # fallback: foto asli
-                xi.width, xi.height = pw, ph
+                xi.width, xi.height = bw, bh
                 _place_photo(ws, xi, anchor)
             except Exception as e:
                 warnings.append(f"{ws.title}: gagal sisip foto '{cat}': {e}")

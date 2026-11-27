@@ -2801,7 +2801,7 @@
                   <label>Inventory row<input id="map-invstart" class="mnum" type="number" min="1" value="32"></label>
                   <label>max<input id="map-invmax" class="mnum" type="number" min="1" value="5"></label>
                   <span class="grow"></span>
-                  <label>Photo size<input id="map-photow" class="mnum" type="number" min="80" value="600"></label><span class="muted">×</span><span class="mnum ro" id="map-photoh">450</span><span class="muted">px · 4:3</span>
+                  <span class="muted" data-tip="Photos are fitted to their merged area: whole photo visible (geotag kept), proportions kept, never past the border. Photo size applies only to a single-cell anchor without merge.">Photos fit the merged area ·</span><label>single cell<input id="map-photow" class="mnum" type="number" min="80" value="600"></label><span class="muted">×</span><span class="mnum ro" id="map-photoh">450</span><span class="muted">px</span>
                 </div>
                 <div class="msplit">
                   <div class="mlists">
@@ -2810,7 +2810,7 @@
                       <div id="map-txtrows"></div></div>
                     <div class="mlist"><div class="mlh"><b>Images</b><span class="muted">category → anchor</span></div>
                       <div id="map-imgrows"></div>
-                      <div class="mlfoot">Merged area → one cell (its top-left). Not merged → a range, e.g. <b>B12:H26</b>. The photo is centered in the area.</div></div>
+                      <div class="mlfoot">Photos are fitted to the area (whole photo, proportions kept). Merged area → one cell (its top-left). Not merged → a range, e.g. <b>B12:H26</b>. The photo is centered in the area.</div></div>
                   </div>
                   <div class="mcanvas">
                     <div class="mctool"><b id="map-cvname">—</b><span class="muted" id="map-pick">Rendered from the template file</span><span class="grow"></span>
