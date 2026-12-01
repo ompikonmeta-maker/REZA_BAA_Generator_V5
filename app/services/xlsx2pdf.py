@@ -49,10 +49,12 @@ def _recenter_shapes(wb, anchor_cells=None) -> None:
                     area = cell.MergeArea
                 aw, ah = float(area.Width), float(area.Height)
                 w, h = float(shp.Width), float(shp.Height)
-                margin = 9.0                   # total (≈ 4,5 pt tiap sisi) — foto tidak menyentuh border
-                # Fit: besarkan/kecilkan sampai pas di area (ukuran sel diukur Excel sendiri), proporsi tetap
-                s = min((aw - margin) / w, (ah - margin) / h)
-                if abs(s - 1.0) > 0.005:
+                # Ukuran foto sudah dihitung aman oleh BAA Flow. Di sini HANYA mengecilkan (tidak pernah
+                # membesarkan): ukuran sel yang dibaca Excel bisa lebih besar dari hasil cetak PDF
+                # (skala fit-to-page, font pengganti) -> membesarkan membuat foto tembus border.
+                margin = 12.0                  # total (≈ 6 pt tiap sisi)
+                s = min((aw * 0.97 - margin) / w, (ah * 0.97 - margin) / h, 1.0)
+                if s < 0.995:
                     # lebar DAN tinggi diatur eksplisit (tidak bergantung pada kunci rasio)
                     shp.LockAspectRatio = 0
                     shp.Width = max(1.0, w * s)
