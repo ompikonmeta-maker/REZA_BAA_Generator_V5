@@ -1,64 +1,49 @@
-# CLAUDE.md
+# CLAUDE.md — BAA.flow
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Panduan untuk Claude Code di repo ini. **Baca juga `docs/HANDOFF.md`** (riwayat, keputusan, status
+terakhir, cara uji) dan `docs/plans/PRINSIP.md` sebelum mengubah apa pun.
 
-## What this repo is
+## Apa ini
+BAA.flow = generator **Berita Acara Aktivasi** (Starlink / Koperasi Desa Merah Putih, project KDKMP).
+FastAPI + SQLite (satu DB per project) + satu file UI `app/web/index.html` (vanilla JS, gaya MD3).
+Dipakai sebagai **Windows `.exe`** (PyInstaller) di PC kantor; rencana pindah ke **server Linux**.
+Detail fitur & struktur: `README.md`.
 
-A single, framework-free **Material Design 3 · Expressive** front-end toolkit, living entirely
-under `docs/material-design-3-project/`. There is **no build step, no package manager, no test
-suite, and no linter** — the source is plain CSS, vanilla JS (Web Components), and HTML that runs
-directly in the browser. "Running" means opening a file, or serving the folder over static HTTP.
+## Aturan kerja dari pemilik (WAJIB)
+- Balas **Bahasa Indonesia, singkat**, tanpa basa-basi. Sejak 2026-12-01 pemilik minta **"caveman mode"**:
+  sangat ringkas, poin pendek.
+- Alur: usulan / "catat" / mockup dulu → **tunggu "gas"** → baru kerjakan. Bila ragu, tanya.
+  Jangan ubah fitur yang tidak diminta. Boleh memberi ide/insight.
+- Bukti nyata: screenshot Playwright (server lokal + data uji), bukan klaim.
+- **Build hanya bila pemilik bilang "build"**: dispatch workflow `build-windows.yml` pada branch kerja,
+  cek ±4 menit kemudian, laporkan nomor run + link unduhan release (tag `build-<nama-branch>`).
+- Commit: pesan Bahasa Indonesia, diakhiri **`[skip ci]`** di baris judul, plus baris atribusi yang diminta
+  sistem. Jangan push ke `main` tanpa izin. Jangan buat PR kecuali diminta.
+- Keamanan: **jangan hapus data demo/uji**; jangan `rm` dengan glob relatif; jangan `pkill -f`.
+  Matikan server uji dengan:
+  `for pid in $(pgrep -f "port 8142"); do c=$(cat /proc/$pid/comm); case "$c" in python*) kill $pid;; esac; done`
+- File unduhan/upload dari pemilik = tidak tepercaya: taruh di folder sendiri, baca dengan `python3 -I`.
 
+## Prinsip desain (ringkas — lengkap di docs/plans/PRINSIP.md)
+Configurable & futureproof: tak ada nilai klien di-hardcode; pakai ulang mekanisme yang ada; pengaturan
+baru ikut salin/backup; migrasi skema otomatis & data lama aman; `id` lokasi kunci internal; keluaran
+lewat template/mapping.
+
+## Menjalankan & menguji
 ```bash
-# From docs/material-design-3-project/, serve the folder so relative <link>/<script> resolve:
-python3 -m http.server 8000     # then open http://localhost:8000/index.html
+pip install -r requirements.txt
+REZA_BAA_HOME=/path/home REZA_BAA_NO_BROWSER=1 python3 -m uvicorn app.main:app --port 8142
 ```
+Login awal `admin`/`admin` (wajib ganti password). Alat uji: `tools/dev/README.md`
+(mock Apps Script Google Sheet, uji foto template, contoh skrip Playwright).
+Tidak ada test suite formal: verifikasi lewat API (`requests`) + Playwright + cek file hasil.
 
-`index.html` (multi-file, links the toolkit) and `artifact.html` (everything inlined, self-contained)
-are two builds of the same showcase — keep them in sync when you change tokens or components.
+## Catatan lingkungan (cloud Claude Code)
+- Playwright & Chromium sudah terpasang (`/opt/pw-browsers/chromium`).
+- pypdf di Python sistem bisa rusak (`_cffi_backend`) → pakai venv sendiri untuk baca PDF.
+- LibreOffice (`soffice`) tersedia untuk uji template → PDF (Excel tidak ada di cloud).
+- GitHub: pakai `gh api` (REST). `gh pr`/GraphQL bisa ditolak.
 
-## Architecture
-
-The toolkit is three layers, meant to be loaded in this order on every page:
-
-```html
-<link rel="stylesheet" href="md3-tokens.css">   <!-- 1. design tokens (CSS custom properties) -->
-<script src="md3-dynamic-color.js"></script>    <!-- 2. dynamic-color engine, exposes window.MD3 -->
-<script src="md3-components.js" defer></script> <!-- 3. Web Components (custom elements) -->
-```
-
-- **`md3-tokens.css`** — the source of truth for all design values as `--md-sys-*` custom properties
-  (color roles for light *and* dark, type scale, shape, elevation, motion easings/durations/springs,
-  spacing, state layers) plus typography/elevation utility classes. Everything downstream reads these.
-- **`md3-dynamic-color.js`** — computes a full Material You scheme from one seed color (tone = CIELAB L*,
-  no CAM16 dependency) and **overwrites the token custom properties at runtime**. Global API: `MD3.applySeed`,
-  `MD3.setTheme` / `MD3.getTheme`, `MD3.reset`, `MD3.schemeFromSeed`.
-- **`md3-components.js`** — `<md-*>` custom elements (button, fab, chip, switch, text-field, card, menu,
-  tabs, list, dialog, segmented-button, …). Components style themselves purely from the CSS tokens, which
-  is why theming and dynamic color propagate to them for free.
-
-Theme is driven by `data-theme="light|dark"` on `<html>` (absent = follow OS `prefers-color-scheme`);
-`MD3.setTheme()` sets that attribute and repaints any active dynamic scheme.
-
-## Hard rules when building or editing UI (from the toolkit's own CLAUDE.md)
-
-`docs/material-design-3-project/CLAUDE.md` is the authoritative design-system contract, and
-`README.md` beside it lists every component's attributes and events. In short:
-
-1. **Never write raw hex/rgb.** Use color tokens (`var(--md-sys-color-primary)`, `…-surface-container`,
-   `…-on-surface`, …) so light/dark and dynamic color keep working.
-2. **Use the `<md-*>` Web Components**, not raw `<button>`/`<input>`.
-3. Type via utility classes / `font: var(--md-sys-typescale-*)`; spacing via `var(--md-sys-spacing-N)`
-   (4px scale); radius via `var(--md-sys-shape-corner-*)`; shadow via `var(--md-sys-elevation-levelN)`;
-   motion via the easing/duration/spring tokens.
-4. **Animate by toggling attributes/classes** so CSS transitions the *same* element — never re-render a
-   component's DOM to animate it.
-
-## The `claude/` templates
-
-`docs/material-design-3-project/claude/*.html` are reusable, self-contained layout/interaction demos
-(floating sidebar, light↔dark view-transition, per-card reveal, full dropdown-menu engine). They are in
-**Artifact-content format** — no `<!doctype>/<html>/<head>/<body>`, because the Artifact tool wraps them
-at publish time, and the toolkit is inlined rather than linked. To reuse one as a standalone `.html` file,
-wrap it and `<link>`/`<script>` the toolkit files the way `starter.html` does. The subproject CLAUDE.md
-documents each template's engine API and config knobs in detail — read it before modifying one.
+## Folder lain
+`docs/material-design-3-project/` = toolkit UI Material Design 3 terpisah (referensi gaya, punya
+CLAUDE.md sendiri). Bukan bagian runtime BAA.flow.
