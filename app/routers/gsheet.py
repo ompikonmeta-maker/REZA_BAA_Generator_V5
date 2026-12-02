@@ -237,7 +237,7 @@ def reconcile(conn, cfg: dict, res: dict) -> dict:
 
     for x in locs:
         lb = {"id": x["id"], "code": x["code"], "name": x["name"], "sid": x["sid"], "so": x["so"],
-              "desa": x["desa"], "kec": x["kec"]}
+              "desa": x["desa"], "kec": x["kec"], "owner": x["owner"]}
         s, how = None, ""
         if x["sid"]:
             s = by_key.get(_key(x["sid"]))
@@ -347,18 +347,22 @@ class CfgIn(BaseModel):
     link_col: str = DEFAULT["link_col"]
     status_rules: list[dict] = DEFAULT["status_rules"]
     date_fmt: str = DEFAULT["date_fmt"]
+    notify: dict | None = None          # {"name_diff": bool} -> setting gsheet_notify
 
 
 @router.get("/config")
 def get_config(conn: sqlite3.Connection = Depends(get_db), user=Depends(require_admin)):
     return {"config": _public(config(conn)), "date_fmts": list(DATE_FMTS), "conds": CONDS,
+            "notify": notify_cfg(conn), "notify_kinds": NOTIFY_KINDS,
             "last": db.get_setting(conn, "gsheet_last_check"), "log": log_rows(conn, 10)}
 
 
 @router.put("/config")
 def put_config(body: CfgIn, conn: sqlite3.Connection = Depends(get_db), user=Depends(require_admin)):
     cur = config(conn)
-    new = {k: (str(v).strip() if isinstance(v, str) else v) for k, v in body.model_dump().items() if k != "secret"}
+    new = {k: (str(v).strip() if isinstance(v, str) else v) for k, v in body.model_dump().items() if k not in ("secret", "notify")}
+    if body.notify is not None:
+        db.set_setting(conn, "gsheet_notify", {k: bool(body.notify.get(k)) for k in NOTIFY_KINDS})
     new["status_rules"] = _rules(body.status_rules)
     if any(not r["text"] for r in new["status_rules"]):
         raise HTTPException(400, "Each status rule needs a value")
@@ -368,7 +372,7 @@ def put_config(body: CfgIn, conn: sqlite3.Connection = Depends(get_db), user=Dep
     db.set_setting(conn, "gsheet_config", new)
     conn.commit()
     audit(conn, user, "update", "settings", "gsheet_config")
-    return {"ok": True, "config": _public(new)}
+    return {"ok": True, "config": _public(new), "notify": notify_cfg(conn)}
 
 
 @router.post("/test")
@@ -451,10 +455,54 @@ def run_check(conn, user) -> dict:
         out = reconcile(conn, cfg, res)          # tanggal aktivasi baru -> TANGGAL/STATUS BAPB ikut berubah
         out.pop("online")
     out["online"] = on
+    out["notified"] = notify_owners(conn, out["alarms"])
     db.set_setting(conn, "gsheet_last_check", {"at": out["checked_at"], "by": user["full_name"] or user["username"],
                                                 "counts": out["counts"], "alarms": out["alarm_n"]})
     conn.commit()
     return out
+
+
+# ---------------------------------------------------------------- alarm -> lonceng operator pemilik
+NOTIFY_KINDS = {"name_diff": "Name differs"}   # jenis alarm yang bisa dikirim ke pemilik lokasi
+
+
+def notify_cfg(conn) -> dict:
+    """Per project: jenis alarm yang dikirim ke operator pemilik (bawaan: mati)."""
+    raw = db.get_setting(conn, "gsheet_notify") or {}
+    return {k: bool(raw.get(k)) for k in NOTIFY_KINDS}
+
+
+def notify_owners(conn, A: dict) -> int:
+    """Name differs -> lonceng operator pemilik, hanya bila tanggal online dari sheet sudah masuk ke BAA Flow.
+    Sekali per pasangan nama (nama sheet disimpan di gsheet_sync.name_diff_sent); hilang -> dikosongkan,
+    beda lagi nanti -> dikirim lagi. Lokasi tanpa pemilik / milik admin dilewati (admin melihat daftar alarm).
+    Item alarm diberi tanda "notified" untuk tampilan admin."""
+    cur = {x["id"]: x for x in A.get("name_diff", [])}
+    sync = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT location_id, online_date, name_diff_sent FROM gsheet_sync")}
+    gone = [i for i, (_, sent) in sync.items() if sent and i not in cur]
+    for i in gone:
+        conn.execute("UPDATE gsheet_sync SET name_diff_sent=NULL WHERE location_id=?", (i,))
+    for i, x in cur.items():
+        x["notified"] = bool(sync.get(i, (None, None))[1])
+    if not notify_cfg(conn)["name_diff"]:
+        return 0
+    admins = {r[0] for r in conn.execute("SELECT id FROM pm_users WHERE role='admin'")}
+    n = 0
+    for i, x in cur.items():
+        online, sent = sync.get(i, (None, None))
+        sname = x["sheet"]["name"] or ""
+        if not online or sent == sname:
+            continue
+        r = conn.execute("SELECT owner_id FROM locations WHERE id=? AND deleted_at IS NULL", (i,)).fetchone()
+        if not r or not r[0] or r[0] in admins:
+            continue
+        db.notify(conn, [r[0]], "name_diff",
+                  f"{x['code']} {x['name'] or ''} — name in Google Sheet: \"{sname}\" (row {x['sheet']['row']}). "
+                  "Check and align the location name before making the BAA.", i)
+        conn.execute("UPDATE gsheet_sync SET name_diff_sent=? WHERE location_id=?", (sname, i))
+        x["notified"] = True
+        n += 1
+    return n
 
 
 # ---------------------------------------------------------------- auto-check terjadwal

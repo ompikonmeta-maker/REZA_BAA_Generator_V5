@@ -40,6 +40,7 @@ Pekerjaan sesi terakhir (paling relevan):
 | Flag Done | Finish BAA: Clean / With notes (+ pilihan cepat per project), Mark as clean, filter Notes, kolom Reports. GSheet tetap: 100% = Done | fa60c10 |
 | Auto-check | jadwal Check GSheet per project (jam tetap / interval, Sen–Jum / tiap hari) di Settings › Project & status; lonceng notifikasi (tabel `notices`) untuk operator & admin; LED di menu Location Log | 232a263 |
 | Foto template | foto selalu di dalam border merge; page break template ikut tersalin; mapping template baru mulai kosong (`fresh`); mode **Fit** (utuh, proporsi asli, sebesar area, di tengah); Excel hanya mengecilkan + memusatkan | 3c8a83d…3b1491d |
+| Alarm → operator | *Name differs* dari Check GSheet dikirim ke lonceng operator pemilik, hanya bila tanggal online dari sheet sudah masuk BAA Flow; sekali per nama sheet (`gsheet_sync.name_diff_sent`); setting per project `gsheet_notify` (Settings GSheet, default mati, ikut salin project); daftar alarm admin menampilkan PIC + tanda *notified* | (sesi 2026-12-02) |
 
 ## 4. Pelajaran teknis penting (jangan diulang)
 - **OpenMP**: `OMP_THREAD_LIMIT=1` wajib untuk Tesseract (tanpa itu hang ±30 dtk).

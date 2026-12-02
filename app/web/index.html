@@ -400,6 +400,11 @@
   .gs-a{padding:12px 0;border-top:1px solid color-mix(in srgb,var(--warn) 25%,transparent)}.gs-a:first-of-type{border-top:none}
   .gs-a h4{margin:0 0 6px;font:var(--md-sys-typescale-title-small);color:var(--warn)}.gs-a h4.err{color:var(--md-sys-color-error)}.gs-a h4.ok{color:var(--md-sys-color-primary)}
   .gs-a .it{font:var(--md-sys-typescale-body-small);margin:3px 0;color:var(--md-sys-color-on-surface)}
+  .gs-pic{display:inline-flex;align-items:center;gap:2px;padding:0 6px 0 4px;border-radius:8px;font-size:11px;line-height:18px;vertical-align:1px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+  .gs-pic .mi{font-size:13px}
+  .gs-pic.sent{background:var(--md-sys-color-tertiary-container);color:var(--md-sys-color-on-tertiary-container)}
+  .gs-chks{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}
+  .gs-chk{display:inline-flex;align-items:center;gap:6px;font:var(--md-sys-typescale-body-medium);cursor:pointer}
   .gs-a .it small{color:var(--md-sys-color-on-surface-variant)}
   .gs-a label.it{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
   .gs-a .more{font:var(--md-sys-typescale-body-small);color:var(--md-sys-color-on-surface-variant)}
@@ -6435,7 +6440,7 @@ async function loadNotifCount(){if(!S.user||S.user.role==='viewer')return;
     S.editPend=pend;const n=await api('/api/notices/count'),t=pend+(n.unread||0);
     const b=$('#bellCount');if(b)b.textContent=t?String(t):'';}catch(e){}}
 setInterval(()=>{if(S.user&&!document.hidden){loadNotifCount();if(_visible('v-entry')||_visible('v-locations'))refreshPicker().catch(()=>{});}},60000);
-const NT_IC={online:'wifi_tethering',auto_fail:'sync_problem'};
+const NT_IC={online:'wifi_tethering',auto_fail:'sync_problem',name_diff:'edit_note'};
 async function bellOpen(){let r;try{r=await api('/api/notices');}catch(e){toast('Failed: '+e.message);return;}
   const adm=S.user.role==='admin',d=document.createElement('div');d.className='bk-dlg';
   d.innerHTML=`<div class="box nt-box"><h3>Notifications</h3>
@@ -6693,7 +6698,7 @@ const GS={cfg:null,last:null,res:null,fmts:[],all:false,exp:{},selSid:new Set(),
 const GS_COLS=[['key_col','Key column (= SID)'],['name_col','Location name'],['desa_col','Desa'],['kec_col','Kecamatan'],['kab_col','Kabupaten'],
   ['prov_col','Provinsi'],['so_col','SO'],['status_col','Status column'],['date_col','Date column'],['link_col','Link column'],['online_col','Installed date (read only)']];
 const gsWhen=iso=>{try{return new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return iso;}};
-async function loadGs(){try{const r=await api('/api/gsheet/config');GS.cfg=r.config;GS.last=r.last;GS.fmts=r.date_fmts;GS.conds=r.conds||{};GS.log=r.log||[];}catch(e){toast('Failed: '+e.message);return;}
+async function loadGs(){try{const r=await api('/api/gsheet/config');GS.cfg=r.config;GS.last=r.last;GS.fmts=r.date_fmts;GS.conds=r.conds||{};GS.notify=r.notify||{};GS.nkinds=r.notify_kinds||{};GS.log=r.log||[];}catch(e){toast('Failed: '+e.message);return;}
   gsStatus();gsLogPaint();if(!GS.cfg.url||!GS.cfg.has_secret)gsCfgOpen(true);if(GS.res)gsRender();}
 function gsOn(){const c=GS.cfg;return !!(c&&c.url&&c.has_secret);}
 function gsStatus(){const l=GS.last;
@@ -6718,6 +6723,9 @@ function gsCfgOpen(force){const el=$('#gsCfg');const show=force===true||el.class
     <div class="gs-acts" style="margin-top:8px"><md-button variant="text" icon="add" id="gsRuleAdd">Add value</md-button></div>
     <div class="gs-f"><div><select id="gs-fmt">${GS.fmts.map(f=>`<option value="${f}" ${f===c.date_fmt?'selected':''}>Date format ${f}</option>`).join('')}</select></div></div>
     <p class="gs-note">${esc(c.date_col)} gets the activation date. The merged PDF is uploaded only for documents at 100%.</p>
+    <div class="gs-lab">Alarms to the location owner (operator bell)</div>
+    <div class="gs-chks">${Object.entries(GS.nkinds||{}).map(([k,l])=>`<label class="gs-chk"><input type="checkbox" data-gn="${k}" ${(GS.notify||{})[k]?'checked':''}> ${esc(l)}</label>`).join('')}</div>
+    <p class="gs-note" style="margin-top:4px">Sent once per location after Check, only when the ${esc(c.online_col||'installed date')} from the sheet is already in BAA Flow. The admin keeps the full alarm list, with the PIC per location.</p>
     <div class="gs-acts"><md-button variant="filled" icon="check" id="gsSave">Save</md-button><md-button variant="tonal" icon="lan" id="gsTest">Test connection</md-button>
       <md-button variant="text" icon="content_copy" id="gsCopy">Copy Apps Script</md-button><span class="gs-msg" id="gsMsg"></span></div>`;
   GS.rules=(c.status_rules||[]).map(r=>({...r}));gsRules();
@@ -6739,8 +6747,8 @@ function gsRules(){const C=GS.conds||{};
   $$('#gsRules [data-rx]').forEach(b=>b.onclick=()=>{GS.rules.splice(+b.dataset.rx,1);gsRules();});}
 async function gsSave(quiet){const v=id=>($('#'+id).value||'').trim();
   const body={url:v('gs-url'),date_fmt:$('#gs-fmt').value,status_rules:GS.rules.map(r=>({text:(r.text||'').trim(),when:r.when,n:r.n}))};
-  $$('#gsCfg [data-gk]').forEach(t=>body[t.dataset.gk]=(t.value||'').trim());const sec=v('gs-sec');if(sec)body.secret=sec;
-  try{const r=await api('/api/gsheet/config',{method:'PUT',body:JSON.stringify(body)});GS.cfg=r.config;gsStatus();if(!quiet)toast('Google Sheet settings saved');return true;}
+  $$('#gsCfg [data-gk]').forEach(t=>body[t.dataset.gk]=(t.value||'').trim());const sec=v('gs-sec');if(sec)body.secret=sec;body.notify={};$$('#gsCfg [data-gn]').forEach(t=>body.notify[t.dataset.gn]=t.checked);
+  try{const r=await api('/api/gsheet/config',{method:'PUT',body:JSON.stringify(body)});GS.cfg=r.config;if(r.notify)GS.notify=r.notify;gsStatus();if(!quiet)toast('Google Sheet settings saved');return true;}
   catch(e){toast('Failed: '+e.message);return false;}}
 async function gsTest(){if(!await gsSave(true))return;const m=$('#gsMsg');m.className='gs-msg';m.textContent='Connecting…';
   try{const r=await api('/api/gsheet/test',{method:'POST'});m.className='gs-msg '+(r.missing.length?'bad':'ok');
@@ -6754,7 +6762,7 @@ async function gsRun(){const b=$('#gsCheck');b.setAttribute('disabled','');
     const A=GS.res.alarms;GS.selSid=new Set(A.take_sid.filter(x=>x.wil_ok).map(x=>x.id));GS.selSo=new Set(A.fill_so.map(x=>x.id));GS.selNew=new Set(A.only_sheet.map(x=>x.row));
     GS.last={at:GS.res.checked_at,by:S.user.full_name||S.user.username,alarms:GS.res.alarm_n};gsStatus();gsRender();}
   catch(e){$('#gsRes').innerHTML=`<div class="card"><div class="gs-msg bad">${esc(e.message)}</div></div>`;}finally{b.removeAttribute('disabled');}}
-const gsLoc=x=>`<b>${esc(x.name)}</b> <small>${esc(x.code)}${x.desa?' · '+esc(x.desa):''}</small>`;
+const gsLoc=x=>`<b>${esc(x.name)}</b> <small>${esc(x.code)}${x.desa?' · '+esc(x.desa):''}</small>${x.owner&&x.owner!=='—'?` <span class="gs-pic" title="Location owner (PIC)"><span class="mi">person</span>${esc(x.owner)}</span>`:''}${x.notified?' <span class="gs-pic sent" title="Sent to the owner bell"><span class="mi">notifications_active</span>notified</span>':''}`;
 const gsRow=s=>`<small>row ${s.row}${s.key?' · ID '+esc(s.key):''} · ${esc(s.name)}${s.desa?' · '+esc(s.desa):''}${s.kec?', '+esc(s.kec):''}</small>`;
 function gsList(k,arr,fn){const n=arr.length,open=GS.exp[k],lim=open?n:5;
   return arr.slice(0,lim).map(fn).join('')+(n>lim?`<div class="more">+${n-lim} more · <a class="lnk" data-gx="${k}">show all</a></div>`:'');}

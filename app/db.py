@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS scan_docs (
 CREATE TABLE IF NOT EXISTS notices (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     INTEGER NOT NULL,
-    kind        TEXT NOT NULL,                   -- online | auto_fail
+    kind        TEXT NOT NULL,                   -- online | auto_fail | name_diff
     location_id INTEGER,
     text        TEXT NOT NULL DEFAULT '',
     created_at  TEXT NOT NULL,
@@ -561,7 +561,7 @@ def init_project_db(p, base: dict | None = None) -> None:
                 conn.execute(f"ALTER TABLE locations ADD COLUMN {col} TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS ix_loc_sid ON locations(upper(sid))")
         # Google Sheet: tanggal terpasang/integrasi dari sheet (link online) per lokasi
-        for col in ("online_date", "online_seen"):
+        for col in ("online_date", "online_seen", "name_diff_sent"):
             if not _has_column(conn, "gsheet_sync", col):
                 conn.execute(f"ALTER TABLE gsheet_sync ADD COLUMN {col} TEXT")
         # permintaan: edit (alih kepemilikan, bawaan) | sid (ganti SID: value_old -> value_new)
